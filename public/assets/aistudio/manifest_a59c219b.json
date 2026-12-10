@@ -1,0 +1,31 @@
+{
+   "action": {
+      "default_title": "ExtractCSS"
+   },
+   "background": {
+      "service_worker": "background.js",
+      "type": "module"
+   },
+   "content_security_policy": {
+      "sandbox": "sandbox allow-scripts; script-src 'self' blob: 'unsafe-eval' 'unsafe-inline'; worker-src blob: 'unsafe-eval'; object-src 'self'"
+   },
+   "default_locale": "en",
+   "description": "__MSG_extensionDescription__",
+   "icons": {
+      "128": "icon-128.png"
+   },
+   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA9fJ4Tq2YTD2a13txdQ4ZGcZa/t6yLviHWzlSVypWCXXYnYsXMeheriteqWRoySrk4kz7ielNyX6G6NC5P8e+BW0Tus/Lndd4mnNo7QRnKdSvMgN/IOEInzVNud1oe0loOtUydWSP7xD4wbGa6tFxMz7fSUduK9lEJWKLpaRcrkYYhQEaNKT0NyHU2wnexpSRza+61jdAfdd1WgssIr88z8LiUIkkYEQUy82wdUaFRSNHMxJg8IXhgIzIP5o4u5rlnqqS7U/zEBnrlAh1aejWoMcKHY36gwcQUOj+HF18eMyER9dPUHkszMSBUZyLoPFMx1vY2lRzdUuYf0lUW7RXtwIDAQAB",
+   "manifest_version": 3,
+   "name": "__MSG_extensionName__",
+   "optional_host_permissions": [ "https://*/*" ],
+   "permissions": [ "storage", "scripting", "activeTab", "unlimitedStorage", "notifications" ],
+   "sandbox": {
+      "pages": [ "worker-proxy.html" ]
+   },
+   "update_url": "https://clients2.google.com/service/update2/crx",
+   "version": "1.47.0",
+   "web_accessible_resources": [ {
+      "matches": [ "*://*/*" ],
+      "resources": [ "*.js", "*.css", "*.svg", "*.png", "worker-proxy.html", "worker/index.js", "worker/rerun.js", "codepen-submit.html", "codepen-submit.js", "content-runtime/all.iife.js", "content-runtime/core-browser.js", "content-runtime/worker-client.js", "content-runtime/ui-light.png", "content-runtime/ui-dark.png", "content-runtime/ui-system.png", "iframe-preview/*", "iframe-preview/**/*", "welcome/*", "welcome/**/*" ]
+   } ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "ExtractCSS Extension Package",
+  "description": "Unpacked Chrome MV3 extension package and download utility for ExtractCSS with LightningCSS WASM.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

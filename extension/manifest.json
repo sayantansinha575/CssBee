@@ -1,0 +1,46 @@
+{
+  "action": {
+    "default_title": "ExtractCSS"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_security_policy": {
+    "sandbox": "sandbox allow-scripts; script-src 'self' blob: 'unsafe-eval' 'unsafe-inline'; worker-src blob: 'unsafe-eval'; object-src 'self'"
+  },
+  "default_locale": "en",
+  "description": "__MSG_extensionDescription__",
+  "icons": {
+    "128": "icon-128.png"
+  },
+  "manifest_version": 3,
+  "name": "__MSG_extensionName__",
+  "optional_host_permissions": [ "https://*/*" ],
+  "permissions": [ "storage", "scripting", "activeTab", "unlimitedStorage", "notifications" ],
+  "sandbox": {
+    "pages": [ "worker-proxy.html" ]
+  },
+  "version": "1.47.0",
+  "web_accessible_resources": [ {
+    "matches": [ "*://*/*" ],
+    "resources": [
+      "*.js",
+      "*.css",
+      "*.svg",
+      "*.png",
+      "worker-proxy.html",
+      "worker/index.js",
+      "worker/rerun.js",
+      "worker/lightningcss_node.wasm",
+      "content-runtime/all.iife.js",
+      "content-runtime/core-browser.js",
+      "content-runtime/worker-client.js",
+      "content-runtime/ui-light.png",
+      "content-runtime/ui-dark.png",
+      "content-runtime/ui-system.png",
+      "iframe-preview/*",
+      "iframe-preview/**/*"
+    ]
+  } ]
+}
