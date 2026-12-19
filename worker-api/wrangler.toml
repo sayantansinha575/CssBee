@@ -1,0 +1,18 @@
+name = "cssbee-api"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+
+[vars]
+APP_URL = "https://booterlabs.in"
+FREE_MONTHLY_CREDITS = "200"
+ELEMENT_CREDIT_COST = "1"
+PAGE_CREDIT_COST = "2"
+
+# Set secrets via `wrangler secret put <NAME>`:
+# - SUPABASE_URL
+# - SUPABASE_SERVICE_ROLE_KEY
+# - SUPABASE_JWT_SECRET
+# - STRIPE_SECRET_KEY
+# - STRIPE_WEBHOOK_SECRET
+# - RECEIPT_HMAC_SECRET
+# - STRIPE_PRICE_PRO_2000 (and optional tier price IDs)

@@ -44423,9 +44423,13 @@ async function collectDocumentStylesheets(options2) {
     throw new Error("Document is required and must be provided as an option");
   }
   let stylesheetCount = 0;
-  const cssTexts = await Promise.all(Array.from(doc.styleSheets).map(async (sheet) => {
+  const allSheets = Array.from(new Set([
+    ...Array.from(doc.styleSheets || []),
+    ...Array.from(doc.adoptedStyleSheets || [])
+  ]));
+  const cssTexts = await Promise.all(allSheets.map(async (sheet) => {
     try {
-      const cssText = await getStylesheetText(sheet, { fetchStylesheetText });
+      const cssText = await getStylesheetText(sheet, { fetchStylesheetText, docBaseUri: doc.baseURI });
       if (!cssText)
         return null;
       stylesheetCount++;
@@ -44451,21 +44455,41 @@ async function getStylesheetText(sheet, options2) {
     try {
       cssText = await fetchStylesheetText(cssStyleSheet.href);
     } catch (err) {
-      console.warn(`Could not fetch external stylesheet ${cssStyleSheet.href}:`, err);
-      return null;
-    }
-  } else if (sheet.ownerNode instanceof HTMLStyleElement) {
-    const raw = sheet.ownerNode.textContent?.trim();
-    if (raw) {
-      cssText = raw;
-    } else {
       try {
         if (cssStyleSheet.cssRules) {
           cssText = serializeCssRuleList(cssStyleSheet.cssRules);
         }
-      } catch (err) {
-        console.warn("Cannot read dynamic cssRules for inline stylesheet:", err);
+      } catch {
+        console.warn(`Could not fetch external stylesheet ${cssStyleSheet.href}:`, err);
+        return null;
       }
+    }
+  } else if (sheet.ownerNode instanceof HTMLStyleElement) {
+    const raw = sheet.ownerNode.textContent?.trim();
+    if (raw && raw.includes("{")) {
+      cssText = raw;
+    } else {
+      try {
+        if (cssStyleSheet.cssRules && cssStyleSheet.cssRules.length > 0) {
+          cssText = serializeCssRuleList(cssStyleSheet.cssRules);
+        } else if (raw) {
+          cssText = raw;
+        }
+      } catch (err) {
+        if (raw) {
+          cssText = raw;
+        } else {
+          console.warn("Cannot read dynamic cssRules for inline stylesheet:", err);
+        }
+      }
+    }
+  } else {
+    try {
+      if (cssStyleSheet.cssRules && cssStyleSheet.cssRules.length > 0) {
+        cssText = serializeCssRuleList(cssStyleSheet.cssRules);
+      }
+    } catch (err) {
+      console.warn("Cannot read cssRules for adopted/dynamic stylesheet:", err);
     }
   }
   if (!cssText) {
@@ -44473,7 +44497,7 @@ async function getStylesheetText(sheet, options2) {
   }
   const result2 = collectAssetsCss(cssText, {
     transformUrl(urlInfo) {
-      const base = cssStyleSheet.href;
+      const base = cssStyleSheet.href || options2.docBaseUri;
       if (urlInfo.isAbsolute || urlInfo.isDataUri || !base) {
         return urlInfo.url;
       }

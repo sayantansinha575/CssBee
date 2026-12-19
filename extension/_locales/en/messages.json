@@ -1,6 +1,6 @@
 {
   "extensionName": {
-    "message": "ExtractCSS"
+    "message": "CssBee"
   },
   "extensionDescription": {
     "message": "Inspect and extract any website component into clean HTML, CSS, or Tailwind CSS with design tokens."

@@ -1,0 +1,23 @@
+export interface Env {
+  SUPABASE_URL: string;
+  SUPABASE_SERVICE_ROLE_KEY: string;
+  SUPABASE_JWT_SECRET?: string;
+  STRIPE_SECRET_KEY: string;
+  STRIPE_WEBHOOK_SECRET: string;
+  RECEIPT_HMAC_SECRET: string;
+  APP_URL: string;
+  ALLOWED_ORIGINS?: string;
+  FREE_MONTHLY_CREDITS?: string;
+  ELEMENT_CREDIT_COST?: string;
+  PAGE_CREDIT_COST?: string;
+  STRIPE_PRICE_PRO_2000?: string;
+  STRIPE_PRICE_PRO_4200?: string;
+  STRIPE_PRICE_PRO_6400?: string;
+  STRIPE_PRICE_PRO_8700?: string;
+  STRIPE_PRICE_PRO_11000?: string;
+  STRIPE_PRICE_PRO_22000?: string;
+  STRIPE_PRICE_PRO_33000?: string;
+  STRIPE_PRICE_PRO_44000?: string;
+  STRIPE_PRICE_PRO_55000?: string;
+  STRIPE_PRICE_PRO_110000?: string;
+}

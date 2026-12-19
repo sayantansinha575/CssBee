@@ -5308,6 +5308,235 @@ chrome.action.onClicked.addListener(async (s) => {
     console.error("Failed to send toggle message:", n);
   }
 });
+const CSSBEE_AUTH_KEY = "cssbee_auth";
+const CSSBEE_DEFAULT_CONFIG = {
+  apiBaseUrl: "",
+  appBaseUrl: "https://ais-dev-f2r2uh3pgnidhit35l3lqr-625464561598.asia-northeast1.run.app",
+  supabaseUrl: "",
+  supabaseAnonKey: ""
+};
+
+async function cssbeeReadAuth() {
+  const res = await chrome.storage.local.get(CSSBEE_AUTH_KEY);
+  const raw = res?.[CSSBEE_AUTH_KEY] || {};
+  return {
+    session: raw.session || null,
+    account: raw.account || null,
+    config: { ...CSSBEE_DEFAULT_CONFIG, ...(raw.config || {}) }
+  };
+}
+
+async function cssbeeWriteAuth(next) {
+  await chrome.storage.local.set({ [CSSBEE_AUTH_KEY]: next });
+  return next;
+}
+
+async function cssbeeEnsureToken(state) {
+  const sess = state.session;
+  if (!sess?.access_token) return null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const needsRefresh = typeof sess.expires_at === "number" && sess.expires_at - 60 <= nowSec;
+  if (!needsRefresh) return sess.access_token;
+
+  if (!sess.refresh_token || !state.config?.supabaseUrl || !state.config?.supabaseAnonKey) {
+    return sess.access_token;
+  }
+
+  try {
+    const r = await fetch(`${state.config.supabaseUrl.replace(/\/$/, "")}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: state.config.supabaseAnonKey
+      },
+      body: JSON.stringify({ refresh_token: sess.refresh_token })
+    });
+    if (!r.ok) {
+      if (r.status === 400 || r.status === 401) {
+        await cssbeeWriteAuth({ session: null, account: null, config: state.config });
+        return null;
+      }
+      return sess.access_token;
+    }
+    const refreshed = await r.json();
+    if (refreshed?.access_token) {
+      state.session = {
+        access_token: refreshed.access_token,
+        refresh_token: refreshed.refresh_token || sess.refresh_token,
+        expires_at: refreshed.expires_at || nowSec + (refreshed.expires_in || 3600),
+        user: refreshed.user || sess.user || null
+      };
+      await cssbeeWriteAuth(state);
+      return state.session.access_token;
+    }
+  } catch {
+  }
+  return sess.access_token;
+}
+
+async function cssbeeFetchMe(state) {
+  const token = await cssbeeEnsureToken(state);
+  if (!token || !state.config?.apiBaseUrl) {
+    return {
+      ok: true,
+      signedIn: Boolean(token),
+      apiConfigured: Boolean(state.config?.apiBaseUrl),
+      session: state.session,
+      account: state.account,
+      config: state.config
+    };
+  }
+  try {
+    const res = await fetch(`${state.config.apiBaseUrl.replace(/\/$/, "")}/api/me`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (res.status === 401) {
+      await cssbeeWriteAuth({ session: null, account: null, config: state.config });
+      return { ok: true, signedIn: false, apiConfigured: true, session: null, account: null, config: state.config };
+    }
+    const json = await res.json();
+    if (res.ok && json?.ok && json.user) {
+      state.account = json.user;
+      await cssbeeWriteAuth(state);
+    }
+    return {
+      ok: true,
+      signedIn: true,
+      apiConfigured: true,
+      session: state.session,
+      account: state.account,
+      config: state.config
+    };
+  } catch (err) {
+    return {
+      ok: true,
+      signedIn: Boolean(token),
+      apiConfigured: Boolean(state.config?.apiBaseUrl),
+      session: state.session,
+      account: state.account,
+      config: state.config,
+      warning: err instanceof Error ? err.message : "network_error"
+    };
+  }
+}
+
+async function cssbeeConsumeCredits(mode) {
+  const state = await cssbeeReadAuth();
+  const token = await cssbeeEnsureToken(state);
+  if (!token) {
+    return { ok: false, error: "auth_required" };
+  }
+  if (!state.config?.apiBaseUrl) {
+    return { ok: false, error: "api_not_configured" };
+  }
+  try {
+    const res = await fetch(`${state.config.apiBaseUrl.replace(/\/$/, "")}/api/credits/consume`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ mode: mode === "page" ? "page" : "element" })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      await cssbeeWriteAuth({ session: null, account: null, config: state.config });
+      return { ok: false, error: "auth_required" };
+    }
+    if (!res.ok || !json?.ok) {
+      if (typeof json?.remainingCredits === "number" && state.account) {
+        state.account = { ...state.account, creditsBalance: json.remainingCredits };
+        await cssbeeWriteAuth(state);
+      }
+      return {
+        ok: false,
+        error: json?.error || "insufficient_credits",
+        remainingCredits: json?.remainingCredits ?? 0,
+        cost: json?.cost ?? (mode === "page" ? 2 : 1)
+      };
+    }
+    state.account = {
+      ...(state.account || {}),
+      plan: json.plan || state.account?.plan || "free",
+      creditsBalance: json.remainingCredits,
+      periodEnd: json.periodEnd || state.account?.periodEnd
+    };
+    await cssbeeWriteAuth(state);
+    return {
+      ok: true,
+      remainingCredits: json.remainingCredits,
+      plan: json.plan,
+      periodEnd: json.periodEnd,
+      receipt: json.receipt,
+      cost: json.cost
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "network_error"
+    };
+  }
+}
+
+async function cssbeeRefundCredits(receipt) {
+  if (!receipt) return { ok: false };
+  const state = await cssbeeReadAuth();
+  const token = await cssbeeEnsureToken(state);
+  if (!token || !state.config?.apiBaseUrl) return { ok: false };
+  try {
+    const res = await fetch(`${state.config.apiBaseUrl.replace(/\/$/, "")}/api/credits/refund`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ receipt })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && json?.ok && typeof json.remainingCredits === "number" && state.account) {
+      state.account = { ...state.account, creditsBalance: json.remainingCredits };
+      await cssbeeWriteAuth(state);
+    }
+    return json;
+  } catch {
+    return { ok: false };
+  }
+}
+
+async function cssbeeOpenWebPage(hash) {
+  const state = await cssbeeReadAuth();
+  const base = (state.config?.appBaseUrl || CSSBEE_DEFAULT_CONFIG.appBaseUrl).replace(/\/$/, "");
+  const extParam = encodeURIComponent(chrome.runtime.id);
+  const url = `${base}/?ext_id=${extParam}#${hash || "account"}`;
+  await chrome.tabs.create({ url });
+  return { ok: !0, url };
+}
+
+chrome.runtime.onMessageExternal.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type === "CSSBEE_SET_SESSION") {
+    (async () => {
+      const prev = await cssbeeReadAuth();
+      const next = await cssbeeWriteAuth({
+        session: msg.session || null,
+        account: prev.account || null,
+        config: { ...prev.config, ...(msg.config || {}) }
+      });
+      await cssbeeFetchMe(next);
+      sendResponse({ ok: !0 });
+    })().catch((err) => sendResponse({ ok: !1, error: err?.message || "sync_failed" }));
+    return !0;
+  }
+  if (msg?.type === "CSSBEE_SIGN_OUT") {
+    (async () => {
+      const prev = await cssbeeReadAuth();
+      await cssbeeWriteAuth({ session: null, account: null, config: prev.config });
+      sendResponse({ ok: !0 });
+    })().catch(() => sendResponse({ ok: !1 }));
+    return !0;
+  }
+  return !1;
+});
+
 chrome.runtime.onMessage.addListener((s, e, t) => {
   switch (s?.type || s) {
     case "CONTENT_SCRIPT_READY": {
@@ -5332,6 +5561,18 @@ chrome.runtime.onMessage.addListener((s, e, t) => {
       return t(Qn()), !1;
     case "CODEPEN_SUBMIT":
       return Cl(s.data).then(() => t({ success: !0 })).catch(() => t({ success: !1 })), !0;
+    case "CSSBEE_GET_STATUS":
+      return cssbeeReadAuth().then((st) => cssbeeFetchMe(st)).then((r) => t(r)).catch((err) => t({ ok: !1, error: err?.message || "status_error" })), !0;
+    case "CSSBEE_CONSUME_CREDITS":
+      return cssbeeConsumeCredits(s.mode).then((r) => t(r)).catch((err) => t({ ok: !1, error: err?.message || "consume_error" })), !0;
+    case "CSSBEE_REFUND_CREDITS":
+      return cssbeeRefundCredits(s.receipt).then((r) => t(r)).catch(() => t({ ok: !1 })), !0;
+    case "CSSBEE_OPEN_LOGIN":
+      return cssbeeOpenWebPage("account").then((r) => t(r)).catch(() => t({ ok: !1 })), !0;
+    case "CSSBEE_OPEN_PRICING":
+      return cssbeeOpenWebPage("pricing").then((r) => t(r)).catch(() => t({ ok: !1 })), !0;
+    case "CSSBEE_SIGN_OUT":
+      return cssbeeReadAuth().then((prev) => cssbeeWriteAuth({ session: null, account: null, config: prev.config })).then(() => t({ ok: !0 })).catch(() => t({ ok: !1 })), !0;
     default:
       return !1;
   }

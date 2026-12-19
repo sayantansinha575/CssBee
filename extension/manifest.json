@@ -1,6 +1,6 @@
 {
   "action": {
-    "default_title": "ExtractCSS"
+    "default_title": "CssBee"
   },
   "background": {
     "service_worker": "background.js",
@@ -11,6 +11,17 @@
   },
   "default_locale": "en",
   "description": "__MSG_extensionDescription__",
+  "externally_connectable": {
+    "matches": [
+      "http://localhost:3000/*",
+      "http://127.0.0.1:3000/*",
+      "https://*.run.app/*",
+      "https://*.pages.dev/*",
+      "https://*.vercel.app/*",
+      "https://booterlabs.in/*",
+      "https://*.booterlabs.in/*"
+    ]
+  },
   "icons": {
     "128": "icon-128.png"
   },

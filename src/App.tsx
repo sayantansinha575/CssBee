@@ -1,5 +1,27 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import { Check, Copy, Download, Loader2, Search } from 'lucide-react';
+import { AuthAccountPanel } from './components/AuthAccountPanel';
+import { PricingSection } from './components/PricingSection';
+import {
+  createStripeCheckout,
+  createStripePortal,
+  fetchMe,
+  type CssBeeUserAccount,
+} from './lib/cssbeeApi';
+import {
+  getExtensionIdFromUrl,
+  signOutExtension,
+  syncSessionToExtension,
+} from './lib/extensionBridge';
+import type { ProCreditTier } from './lib/plans';
+import {
+  CSSBEE_API_URL,
+  getSupabaseClient,
+  isApiConfigured,
+  SUPABASE_ANON_KEY,
+  SUPABASE_URL,
+} from './lib/supabaseClient';
 
 type LayerCategory = 'all' | 'runtime' | 'worker' | 'preview' | 'assets';
 
@@ -11,31 +33,31 @@ interface ExtensionFile {
 }
 
 const EXTENSION_FILES: ExtensionFile[] = [
-  { path: 'manifest.json', layer: 'runtime', role: 'Manifest V3 definition, CSP sandbox, and web-accessible resources', bytes: 1283 },
-  { path: '_locales/en/messages.json', layer: 'runtime', role: 'Extension display name and localized description', bytes: 207 },
-  { path: 'background.js', layer: 'runtime', role: 'Service worker managing script injection, tab messaging, and HTTPS asset fetch proxy', bytes: 243897 },
+  { path: 'manifest.json', layer: 'runtime', role: 'Manifest V3 definition, CSP sandbox, and web-accessible resources', bytes: 1562 },
+  { path: '_locales/en/messages.json', layer: 'runtime', role: 'Extension display name and localized description', bytes: 203 },
+  { path: 'background.js', layer: 'runtime', role: 'Service worker managing script injection, tab messaging, and HTTPS asset fetch proxy', bytes: 252251 },
   { path: 'worker-proxy.js', layer: 'runtime', role: 'Content-script Worker proxy bridging page origin and sandboxed worker frame', bytes: 6533 },
   { path: 'worker-proxy.html', layer: 'runtime', role: 'Sandboxed extension page hosting worker threads with wasm/eval CSP', bytes: 40 },
   { path: 'iframe-bridge.js', layer: 'runtime', role: 'All-frames inspector bridge capturing nested iframe elements and styles', bytes: 4737 },
-  { path: 'content-runtime/all.iife.js', layer: 'runtime', role: 'Shadow DOM floating inspector, canvas highlight overlay, and results modal UI', bytes: 1211328 },
+  { path: 'content-runtime/all.iife.js', layer: 'runtime', role: 'Shadow DOM floating inspector, canvas highlight overlay, and results modal UI', bytes: 1210104 },
   { path: 'content-runtime/core-browser.js', layer: 'runtime', role: 'Design Token analyzer, Tailwind converter, tolerance tuner, and asset packager', bytes: 3183628 },
-  { path: 'content-runtime/worker-client.js', layer: 'runtime', role: 'DOM/CSSOM snapshot collector and extraction worker RPC client', bytes: 1555790 },
-  { path: 'worker/index.js', layer: 'worker', role: 'Primary extraction worker running JSDOM, PostCSS, UA baseline diffing, and LightningCSS', bytes: 13006368 },
+  { path: 'content-runtime/worker-client.js', layer: 'runtime', role: 'DOM/CSSOM snapshot collector and extraction worker RPC client', bytes: 1556567 },
+  { path: 'worker/index.js', layer: 'worker', role: 'Primary extraction worker running JSDOM, PostCSS, UA baseline diffing, and LightningCSS', bytes: 13006358 },
   { path: 'worker/rerun.js', layer: 'worker', role: 'Incremental design-system worker re-applying tolerance and color/font replacements', bytes: 718115 },
-  { path: 'worker/lightningcss_node.wasm', layer: 'worker', role: 'LightningCSS v1.33.0 WebAssembly CSS parser, normalizer, and minifier', bytes: 15844785 },
+  { path: 'worker/lightningcss_node.wasm', layer: 'worker', role: 'LightningCSS v1.30.2 WebAssembly CSS parser, normalizer, and minifier', bytes: 15217311 },
   { path: 'iframe-preview/index.html', layer: 'preview', role: 'Sandpack live preview and code viewer host document', bytes: 418 },
-  { path: 'iframe-preview/assets/index-9FbvqJTa.css', layer: 'preview', role: 'Preview modal stylesheet', bytes: 6138 },
+  { path: 'iframe-preview/assets/index-9FbvqJTa.css', layer: 'preview', role: 'Preview modal stylesheet', bytes: 6084 },
   { path: 'iframe-preview/assets/index-DC_3gq_d.js', layer: 'preview', role: 'Preview controller with dark mode, viewport switching, and live inspection', bytes: 2024537 },
   { path: 'iframe-preview/assets/index-gRrtaB-q.js', layer: 'preview', role: 'Sandpack runtime evaluator', bytes: 162831 },
   { path: 'iframe-preview/assets/base-80a1f760-tGOzhS3x.js', layer: 'preview', role: 'Shared preview frame base adapter', bytes: 619 },
   { path: 'iframe-preview/assets/consoleHook-59e792cb-oLaprfLr.js', layer: 'preview', role: 'Preview console capture hook', bytes: 19697 },
   { path: 'iframe-preview/assets/index-599aeaf7-CBvzeley.js', layer: 'preview', role: 'Static HTML/CSS preview renderer', bytes: 144445 },
   { path: 'iframe-preview/assets/index-CuJbcbsk.js', layer: 'preview', role: 'Node-style preview runtime bundle', bytes: 27651 },
-  { path: 'icon-128.png', layer: 'assets', role: 'Toolbar extension icon (128x128)', bytes: 667 },
-  { path: 'onboarding-dialog.png', layer: 'assets', role: 'First-run guide preview graphic', bytes: 2078 },
+  { path: 'icon-128.png', layer: 'assets', role: 'Toolbar extension icon (128x128)', bytes: 20060 },
+  { path: 'onboarding-dialog.png', layer: 'assets', role: 'First-run guide preview graphic', bytes: 9187 },
   { path: 'content-runtime/ui-light.png', layer: 'assets', role: 'Light theme appearance selector thumbnail', bytes: 436 },
   { path: 'content-runtime/ui-dark.png', layer: 'assets', role: 'Dark theme appearance selector thumbnail', bytes: 423 },
-  { path: 'content-runtime/ui-system.png', layer: 'assets', role: 'System theme appearance selector thumbnail', bytes: 625 },
+  { path: 'content-runtime/ui-system.png', layer: 'assets', role: 'System theme appearance selector thumbnail', bytes: 626 },
 ];
 
 function formatBytes(bytes: number): string {
@@ -59,6 +81,206 @@ export default function App() {
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  const [session, setSession] = useState<Session | null>(null);
+  const [account, setAccount] = useState<CssBeeUserAccount | null>(null);
+  const [accountLoading, setAccountLoading] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [extensionId] = useState<string | null>(() => getExtensionIdFromUrl());
+  const [extensionSyncStatus, setExtensionSyncStatus] = useState<'idle' | 'synced' | 'failed'>('idle');
+
+  const pushSessionToExt = useCallback(
+    async (activeSession: Session | null, targetExtId?: string | null) => {
+      const extId = targetExtId || extensionId;
+      if (!extId || !activeSession) return;
+      const res = await syncSessionToExtension(
+        extId,
+        {
+          access_token: activeSession.access_token,
+          refresh_token: activeSession.refresh_token,
+          expires_at: activeSession.expires_at,
+          user: {
+            id: activeSession.user.id,
+            email: activeSession.user.email,
+          },
+        },
+        {
+          apiBaseUrl: CSSBEE_API_URL,
+          appBaseUrl: window.location.origin,
+          supabaseUrl: SUPABASE_URL,
+          supabaseAnonKey: SUPABASE_ANON_KEY,
+        }
+      );
+      setExtensionSyncStatus(res.ok ? 'synced' : 'failed');
+    },
+    [extensionId]
+  );
+
+  const loadAccount = useCallback(async (activeSession: Session | null) => {
+    if (!activeSession || !isApiConfigured) {
+      setAccount(null);
+      return;
+    }
+    setAccountLoading(true);
+    try {
+      const data = await fetchMe(activeSession.access_token);
+      setAccount(data);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to fetch credit balance.');
+    } finally {
+      setAccountLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+
+    supabase.auth.getSession().then(({ data }) => {
+      const current = data.session ?? null;
+      setSession(current);
+      if (current) {
+        void loadAccount(current);
+        void pushSessionToExt(current);
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession ?? null);
+      if (nextSession) {
+        void loadAccount(nextSession);
+        void pushSessionToExt(nextSession);
+      } else {
+        setAccount(null);
+      }
+    });
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
+  }, [loadAccount, pushSessionToExt]);
+
+  const handleSignInEmail = async (email: string, password: string) => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthNotice(null);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Sign-in failed.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignUpEmail = async (email: string, password: string) => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthNotice(null);
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { emailRedirectTo: window.location.origin + window.location.search },
+      });
+      if (error) throw error;
+      if (!data.session) {
+        setAuthNotice('Check your inbox to confirm your email, then sign in.');
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Sign-up failed.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignInGoogle = async () => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const redirectTo = extensionId
+        ? `${window.location.origin}/?ext_id=${encodeURIComponent(extensionId)}`
+        : window.location.origin;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo },
+      });
+      if (error) throw error;
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    if (extensionId) {
+      await signOutExtension(extensionId);
+    }
+    setAccount(null);
+    setExtensionSyncStatus('idle');
+  };
+
+  const scrollToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const handleSelectPro = async (tier: ProCreditTier) => {
+    if (!session) {
+      setAuthNotice('Sign in or create a free account first to upgrade to Pro.');
+      scrollToSection('account');
+      return;
+    }
+    if (!isApiConfigured) {
+      setAuthError('VITE_CSSBEE_API_URL is not configured yet.');
+      scrollToSection('account');
+      return;
+    }
+    setCheckoutLoading(true);
+    setAuthError(null);
+    try {
+      const suffix = extensionId ? `&ext_id=${encodeURIComponent(extensionId)}` : '';
+      const checkoutUrl = await createStripeCheckout(session.access_token, {
+        tierId: tier.id,
+        successUrl: `${window.location.origin}/?checkout=success${suffix}#account`,
+        cancelUrl: `${window.location.origin}/?checkout=cancel${suffix}#pricing`,
+      });
+      window.location.href = checkoutUrl;
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to start Stripe Checkout.');
+      scrollToSection('account');
+    } finally {
+      setCheckoutLoading(false);
+    }
+  };
+
+  const handleManageBilling = async () => {
+    if (!session || !isApiConfigured) return;
+    setAuthError(null);
+    try {
+      const suffix = extensionId ? `?ext_id=${encodeURIComponent(extensionId)}` : '';
+      const portalUrl = await createStripePortal(
+        session.access_token,
+        `${window.location.origin}/${suffix}#account`
+      );
+      window.location.href = portalUrl;
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to open Stripe Billing Portal.');
+      scrollToSection('account');
+    }
+  };
 
   const filteredFiles = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -101,7 +323,7 @@ export default function App() {
       const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = blobUrl;
-      link.download = 'extractcss-extension.zip';
+      link.download = 'cssbee-extension.zip';
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -131,23 +353,27 @@ export default function App() {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-4">
           <a
             href="#overview"
-            className="text-lg font-semibold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2.5 text-lg font-semibold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
           >
-            ExtractCSS Extension
+            <img src="/cssbee-icon.png" alt="CssBee" className="h-7 w-7 rounded-md" />
+            <span>CssBee Extension</span>
           </a>
 
           <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex">
             <a href="#overview" className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0">
               Overview
             </a>
+            <a href="#pricing" className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0">
+              Pricing
+            </a>
+            <a href="#account" className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0">
+              {session ? `Account (${account?.creditsBalance ?? '...'} cr)` : 'Sign In'}
+            </a>
             <a href="#install" className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0">
               Install Steps
             </a>
             <a href="#files" className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0">
               Package Files
-            </a>
-            <a href="#pipeline" className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0">
-              Design Pipeline
             </a>
           </nav>
 
@@ -156,7 +382,7 @@ export default function App() {
               type="button"
               onClick={handleDownloadZip}
               disabled={downloading}
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#48de94] px-4 py-2 text-sm font-medium text-slate-950 hover:bg-[#3bc583] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3bc583]"
             >
               {downloading ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -178,13 +404,20 @@ export default function App() {
                 <span aria-hidden="true">·</span>
                 <span>Version 1.47.0</span>
                 <span aria-hidden="true">·</span>
-                <span>LightningCSS WASM 1.33.0</span>
+                <a
+                  href="https://booterlabs.in/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-slate-800 hover:underline"
+                >
+                  Made by Booter Labs
+                </a>
               </div>
               <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl [text-wrap:balance]">
-                Ready-to-load ExtractCSS Chrome extension package
+                Ready-to-load CssBee Chrome extension package
               </h1>
               <p className="max-w-2xl text-base leading-relaxed text-slate-600">
-                Assembled directly from the original ExtractCSS runtime scripts, worker bundles, and Sandpack preview chunks, paired with the npm <code className="rounded bg-slate-100 px-1.5 py-0.5 text-sm text-slate-800">lightningcss-wasm</code> binary and with the CodePen and Copy prompt actions removed from the results toolbar.
+                CssBee inspects any webpage element and extracts clean HTML, CSS, or Tailwind CSS with live design token tuning, powered by <code className="rounded bg-slate-100 px-1.5 py-0.5 text-sm text-slate-800">lightningcss-wasm</code>.
               </p>
             </div>
 
@@ -193,7 +426,7 @@ export default function App() {
                 type="button"
                 onClick={handleDownloadZip}
                 disabled={downloading}
-                className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#48de94] px-5 py-2.5 text-sm font-medium text-slate-950 hover:bg-[#3bc583] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
               >
                 {downloading ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -203,7 +436,7 @@ export default function App() {
                 <span>
                   {downloading
                     ? 'Preparing ZIP...'
-                    : 'Download Unpacked ZIP (7.57 MB)'}
+                    : 'Download Unpacked ZIP (7.48 MB)'}
                 </span>
               </button>
               <button
@@ -244,11 +477,20 @@ export default function App() {
                 </div>
                 <div className="flex items-center justify-between py-2.5">
                   <dt className="text-slate-600">Compressed ZIP download</dt>
-                  <dd className="font-mono tabular-nums text-slate-900">7.57 MB</dd>
+                  <dd className="font-mono tabular-nums text-slate-900">7.48 MB</dd>
                 </div>
                 <div className="flex items-center justify-between py-2.5">
-                  <dt className="text-slate-600">Removed sidebar actions</dt>
-                  <dd className="text-slate-900">CodePen, Copy prompt</dd>
+                  <dt className="text-slate-600">Publisher</dt>
+                  <dd className="text-slate-900">
+                    <a
+                      href="https://booterlabs.in/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:underline"
+                    >
+                      Booter Labs
+                    </a>
+                  </dd>
                 </div>
               </dl>
             </div>
@@ -257,6 +499,35 @@ export default function App() {
             </p>
           </div>
         </section>
+
+        <PricingSection
+          isSignedIn={Boolean(session)}
+          currentPlan={account?.plan}
+          hasStripeCustomer={account?.hasStripeCustomer}
+          checkoutLoading={checkoutLoading}
+          onSelectFree={() => scrollToSection('account')}
+          onSelectPro={(tier) => void handleSelectPro(tier)}
+          onManageBilling={() => void handleManageBilling()}
+        />
+
+        <AuthAccountPanel
+          session={session}
+          account={account}
+          accountLoading={accountLoading}
+          authLoading={authLoading}
+          authError={authError}
+          authNotice={authNotice}
+          extensionId={extensionId}
+          extensionSyncStatus={extensionSyncStatus}
+          onSignInEmail={handleSignInEmail}
+          onSignUpEmail={handleSignUpEmail}
+          onSignInGoogle={handleSignInGoogle}
+          onSignOut={handleSignOut}
+          onRefreshAccount={() => loadAccount(session)}
+          onSyncExtension={(manualExtId) => pushSessionToExt(session, manualExtId)}
+          onManageBilling={() => void handleManageBilling()}
+          onScrollToPricing={() => scrollToSection('pricing')}
+        />
 
         <section id="install" className="border-t border-slate-200 pt-10 space-y-6">
           <div className="space-y-1">
@@ -268,15 +539,15 @@ export default function App() {
 
           <div className="grid gap-6 md:grid-cols-3">
             <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-2">
-              <div className="font-mono text-xs font-medium text-indigo-600">01</div>
+              <div className="font-mono text-xs font-medium text-[#3bc583]">01</div>
               <h3 className="text-sm font-semibold text-slate-900">Extract or locate folder</h3>
               <p className="text-sm leading-relaxed text-slate-600">
-                Unzip <code className="font-mono text-xs">extractcss-extension.zip</code> to a permanent folder, or point Chrome straight to the <code className="font-mono text-xs">extension/</code> directory.
+                Unzip <code className="font-mono text-xs">cssbee-extension.zip</code> to a permanent folder, or point Chrome straight to the <code className="font-mono text-xs">extension/</code> directory.
               </p>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-2">
-              <div className="font-mono text-xs font-medium text-indigo-600">02</div>
+              <div className="font-mono text-xs font-medium text-[#3bc583]">02</div>
               <h3 className="text-sm font-semibold text-slate-900">Enable Developer mode</h3>
               <p className="text-sm leading-relaxed text-slate-600">
                 Open <code className="font-mono text-xs">chrome://extensions</code> in Chrome and switch on the Developer mode toggle in the top-right corner.
@@ -284,10 +555,10 @@ export default function App() {
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-2">
-              <div className="font-mono text-xs font-medium text-indigo-600">03</div>
+              <div className="font-mono text-xs font-medium text-[#3bc583]">03</div>
               <h3 className="text-sm font-semibold text-slate-900">Click Load unpacked</h3>
               <p className="text-sm leading-relaxed text-slate-600">
-                Select the folder containing <code className="font-mono text-xs">manifest.json</code>, pin ExtractCSS to your toolbar, and click it on any HTTP or HTTPS webpage.
+                Select the folder containing <code className="font-mono text-xs">manifest.json</code>, pin CssBee to your toolbar, and click it on any HTTP or HTTPS webpage.
               </p>
             </div>
           </div>
@@ -311,7 +582,7 @@ export default function App() {
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Filter by file or role..."
                   aria-label="Filter package files"
-                  className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none sm:w-56"
+                  className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#3bc583] focus:outline-none sm:w-56"
                 />
               </div>
 
