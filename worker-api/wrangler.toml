@@ -3,7 +3,7 @@ main = "src/index.ts"
 compatibility_date = "2025-03-01"
 
 [vars]
-APP_URL = "https://booterlabs.in"
+APP_URL = "https://cssbee-web.booterlabs.workers.dev"
 FREE_MONTHLY_CREDITS = "200"
 ELEMENT_CREDIT_COST = "1"
 PAGE_CREDIT_COST = "2"
