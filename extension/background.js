@@ -5310,8 +5310,8 @@ chrome.action.onClicked.addListener(async (s) => {
 });
 const CSSBEE_AUTH_KEY = "cssbee_auth";
 const CSSBEE_DEFAULT_CONFIG = {
-  apiBaseUrl: "",
-  appBaseUrl: "https://ais-dev-f2r2uh3pgnidhit35l3lqr-625464561598.asia-northeast1.run.app",
+  apiBaseUrl: "https://cssbee-api.booterlabs.workers.dev",
+  appBaseUrl: "https://cssbee-web.booterlabs.workers.dev",
   supabaseUrl: "",
   supabaseAnonKey: ""
 };

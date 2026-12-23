@@ -12,3 +12,63 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+@keyframes auth-form-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes masonry-drift-up {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, -50%, 0);
+  }
+}
+
+@keyframes masonry-drift-down {
+  from {
+    transform: translate3d(0, -50%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.auth-item-in {
+  opacity: 0;
+  animation: auth-form-item-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.masonry-up {
+  animation: masonry-drift-up 46s linear infinite;
+}
+
+.masonry-down {
+  animation: masonry-drift-down 52s linear infinite;
+}
+
+.masonry-up-slow {
+  animation: masonry-drift-up 60s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-item-in {
+    opacity: 1;
+    animation: none;
+    transform: none;
+  }
+  .masonry-up,
+  .masonry-down,
+  .masonry-up-slow {
+    animation: none;
+  }
+}
+

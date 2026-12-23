@@ -28,11 +28,13 @@ export function PricingSection({
     PRO_CREDIT_TIERS.find((t) => t.id === selectedTierId) || PRO_CREDIT_TIERS[0];
 
   return (
-    <section id="pricing" className="border-t border-slate-200 pt-10 space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+    <section id="pricing" className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
-          <h2 className="text-xl font-semibold text-slate-900">Simple, credit-based pricing</h2>
-          <p className="text-sm text-slate-600">
+          <h2 className="text-lg font-medium tracking-tight text-white">
+            Compare plans &amp; credit tiers
+          </h2>
+          <p className="text-sm text-neutral-400">
             Start with 200 free credits every month (1 credit per element, 2 per full page) or scale with Pro.
           </p>
         </div>
@@ -40,7 +42,7 @@ export function PricingSection({
           <button
             type="button"
             onClick={onManageBilling}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#282828] bg-[#141414] px-3.5 py-2 text-xs font-medium text-neutral-200 hover:border-white/20 hover:bg-white/5 hover:text-white transition-colors self-start sm:self-auto"
           >
             <span>Manage Stripe Billing</span>
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -48,10 +50,9 @@ export function PricingSection({
         )}
       </div>
 
-      <div className="rounded-2xl bg-[#0e1110] p-6 sm:p-10 text-slate-100">
-        <div className="mx-auto grid max-w-4xl gap-6 md:grid-cols-2 items-stretch">
-          {/* Free Tier Card */}
-          <div className="flex flex-col rounded-xl border border-white/10 bg-[#141716] p-7">
+      <div className="grid gap-6 md:grid-cols-2 items-stretch">
+        {/* Free Tier Card */}
+        <div className="flex flex-col rounded-xl border border-[#282828] bg-[#111] p-7">
             <div className="space-y-3">
               <h3 className="text-2xl font-medium tracking-tight text-white">Free</h3>
               <p className="text-sm leading-relaxed text-slate-400">
@@ -227,7 +228,6 @@ export function PricingSection({
               </ul>
             </div>
           </div>
-        </div>
       </div>
     </section>
   );

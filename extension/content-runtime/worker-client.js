@@ -44418,15 +44418,48 @@ function collectAssetsCss(css2, options2) {
   };
 }
 async function collectDocumentStylesheets(options2) {
-  const { document: doc, fetchStylesheetText } = options2;
+  const { document: doc, fetchStylesheetText, target } = options2;
   if (!doc) {
     throw new Error("Document is required and must be provided as an option");
   }
   let stylesheetCount = 0;
-  const allSheets = Array.from(new Set([
+  const sheetSet = new Set([
     ...Array.from(doc.styleSheets || []),
     ...Array.from(doc.adoptedStyleSheets || [])
-  ]));
+  ]);
+  const addRootSheets = (root) => {
+    if (!root) return;
+    if (root.styleSheets) for (const s of root.styleSheets) sheetSet.add(s);
+    if (root.adoptedStyleSheets) for (const s of root.adoptedStyleSheets) sheetSet.add(s);
+  };
+  if (target && typeof target.getRootNode === "function") {
+    let cur = target;
+    while (cur) {
+      const root = cur.getRootNode();
+      if (!root || root === doc) break;
+      addRootSheets(root);
+      cur = root.host || null;
+    }
+    try {
+      const walk = (node) => {
+        if (!node) return;
+        if (node.shadowRoot) {
+          addRootSheets(node.shadowRoot);
+          const sw = doc.createTreeWalker(node.shadowRoot, 1);
+          let sn = sw.currentNode;
+          while ((sn = sw.nextNode())) walk(sn);
+        }
+      };
+      if (target.shadowRoot) walk(target);
+      const tw = doc.createTreeWalker(target, 1);
+      let el;
+      while ((el = tw.nextNode())) {
+        if (el.shadowRoot) walk(el);
+      }
+    } catch {
+    }
+  }
+  const allSheets = Array.from(sheetSet);
   const cssTexts = await Promise.all(allSheets.map(async (sheet) => {
     try {
       const cssText = await getStylesheetText(sheet, { fetchStylesheetText, docBaseUri: doc.baseURI });
@@ -44494,6 +44527,17 @@ async function getStylesheetText(sheet, options2) {
   }
   if (!cssText) {
     return null;
+  }
+  if (/^<!doctype\s|^<html[\s>]/i.test(cssText.trimStart())) {
+    try {
+      if (cssStyleSheet.cssRules && cssStyleSheet.cssRules.length > 0) {
+        cssText = serializeCssRuleList(cssStyleSheet.cssRules);
+      } else {
+        return null;
+      }
+    } catch {
+      return null;
+    }
   }
   const result2 = collectAssetsCss(cssText, {
     transformUrl(urlInfo) {
@@ -44599,6 +44643,7 @@ function createExtractCodeWorkerClient(params) {
         fetchStylesheetText: async (url2) => {
           try {
             let response = await fetch(url2);
+            if (!response.ok) throw new Error("HTTP " + response.status);
             return response.text();
           } catch {
             const res = await chrome.runtime.sendMessage({ type: "FETCH", url: url2 });
@@ -44606,7 +44651,8 @@ function createExtractCodeWorkerClient(params) {
             return res.text;
           }
         },
-        document: ownerDocument
+        document: ownerDocument,
+        target
       });
       html2 = htmlSnapshot.outerHTML;
       cssText = stylesheetData.cssText;
